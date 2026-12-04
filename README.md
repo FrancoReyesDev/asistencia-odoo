@@ -1,21 +1,29 @@
-```txt
-npm install
-npm run dev
-```
+# asistencia-odoo
+
+Worker de Cloudflare que pasa los fichajes del reloj Anviz (CrossChex Cloud) a Asistencias de Odoo.
+
+## Como funciona
+
+1. CrossChex avisa cada fichaje a `POST /webhook/crosschex`.
+2. El Worker guarda la marca cruda en la D1 (`marks`).
+3. Espera 10 segundos a que termine la rafaga de avisos y rehace en Odoo las asistencias del dia de ese empleado.
+
+Reglas de armado de los tramos (`src/attendance`):
+
+- Las marcas del dia se toman en orden: la primera es entrada, la segunda salida, y asi alternando. El boton IN/OUT del reloj se guarda pero no se usa.
+- Una marca a menos de 5 minutos de la anterior no cuenta.
+- Si falta la ultima salida, el tramo queda abierto durante el dia y despues se cierra a la hora de fin del horario del empleado.
+- Si alguien corrige un dia a mano en Odoo, el Worker no lo vuelve a tocar.
+
+## Comandos
 
 ```txt
-npm run deploy
+pnpm install
+pnpm dev
+pnpm test
+pnpm typecheck
+pnpm deploy
+pnpm logs
 ```
 
-[For generating/synchronizing types based on your Worker configuration run](https://developers.cloudflare.com/workers/wrangler/commands/#types):
-
-```txt
-npm run cf-typegen
-```
-
-Pass the `CloudflareBindings` as generics when instantiation `Hono`:
-
-```ts
-// src/index.ts
-const app = new Hono<{ Bindings: CloudflareBindings }>()
-```
+El Worker desplegado y la base D1 se siguen llamando `telegram-employer-notifier`: renombrarlos cambia la URL del webhook cargada en CrossChex.

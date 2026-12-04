@@ -1,5 +1,7 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
+	// El Worker y la D1 conservan el nombre original: renombrarlos cambia la URL del webhook
+	// que tiene cargada CrossChex y obliga a migrar la base
 	"name": "telegram-employer-notifier",
 	"account_id": "b80cae5df4b42938c936c16f09b84861",
 	"main": "src/index.ts",

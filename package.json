@@ -1,5 +1,5 @@
 {
-	"name": "telegram-employer-notifier",
+	"name": "asistencia-odoo",
 	"type": "module",
 	"scripts": {
 		"dev": "wrangler dev",

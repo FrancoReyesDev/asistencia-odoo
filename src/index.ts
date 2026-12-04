@@ -54,7 +54,7 @@ app.post("/webhook/crosschex", async (c) => {
   return c.json({ code: "200", msg: "success" })
 })
 
-app.get("/", (c) => c.text("telegram-employer-notifier running"))
+app.get("/", (c) => c.text("asistencia-odoo running"))
 
 // Sin crons en produccion: se corre a mano con `wrangler dev --test-scheduled` para cargar historial.
 // Con este cron trae de CrossChex los ultimos RECONCILE_DAYS dias; con cualquier otro pasa a Odoo lo pendiente.

@@ -15,7 +15,7 @@ export const callOdoo = async <T>(
     headers: {
       Authorization: `bearer ${env.ODOO_API_KEY}`,
       "Content-Type": "application/json; charset=utf-8",
-      "User-Agent": "telegram-employer-notifier",
+      "User-Agent": "asistencia-odoo",
     },
     body: JSON.stringify(params),
   })
