@@ -23,7 +23,7 @@ pnpm install
 pnpm dev
 pnpm test
 pnpm typecheck
-pnpm deploy
+pnpm run deploy
 pnpm logs
 ```
 
