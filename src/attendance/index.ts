@@ -1,5 +1,5 @@
-// Una marca es cada vez que alguien pone la cara en el reloj. Cada dia arranca de cero:
-// las marcas del dia, en orden, abren y cierran tramos; el boton de salida del reloj siempre cierra.
+// Una marca es cada vez que alguien pone la cara en el reloj, con el boton de entrada o de salida.
+// Cada dia arranca de cero: un tramo va de la primera entrada a la ultima salida antes de la entrada siguiente.
 
 type Mark = {
   uuid: string
@@ -7,13 +7,10 @@ type Mark = {
   checktype: number
 }
 
-// Si falta la ultima salida, checkOut queda en null: no ficho
+// Si falta la salida, checkOut queda en null: no ficho
 type Interval<T extends Mark> = { checkIn: T; checkOut: T | null }
 
-// Si alguien vuelve a poner la cara porque no sabe si marco, esos toques son una sola fichada
-const REPEAT_WINDOW_MS = 5 * 60_000
-
-// El reloj manda 1 o 129 si se apreto el boton de salida; sin apretar nada manda 0 o 128
+// El reloj manda 1 o 129 con el boton de salida; con el de entrada (o sin apretar nada) manda 0 o 128
 const OUT_TYPES = [1, 129]
 
 const localDateFormat = new Intl.DateTimeFormat("en-CA", {
@@ -35,32 +32,18 @@ const localTimeFormat = new Intl.DateTimeFormat("es-AR", {
 // Para los logs: "13:47"
 export const localTime = (checktime: string): string => localTimeFormat.format(new Date(checktime))
 
-export const isExplicitOut = (mark: Mark): boolean => OUT_TYPES.includes(mark.checktype)
+export const isOut = (mark: Mark): boolean => OUT_TYPES.includes(mark.checktype)
 
-// Recibe las marcas del dia en orden y junta en una rafaga las que llegan a menos de 5 minutos de la anterior
-export const groupBursts = <T extends Mark>(dayMarks: T[]): T[][] =>
-  dayMarks.reduce<T[][]>((bursts, mark, index) => {
-    const repeated =
-      index > 0 && Date.parse(mark.checktime) - Date.parse(dayMarks[index - 1].checktime) < REPEAT_WINDOW_MS
-    return repeated ? [...bursts.slice(0, -1), [...bursts[bursts.length - 1], mark]] : [...bursts, [mark]]
-  }, [])
-
-// De cada rafaga cuenta una sola marca: la del boton de salida si alguien lo apreto, si no la primera
-export const dropRepeated = <T extends Mark>(dayMarks: T[]): T[] =>
-  groupBursts(dayMarks).map((burst) => burst.find(isExplicitOut) ?? burst[0])
-
-// Sin tramo abierto, una marca comun abre uno. La que sigue lo cierra. Una salida con boton cierra
-// siempre: si no hay tramo abierto corrige la salida anterior, y si es la primera del dia queda en 0 horas.
+// Una entrada abre un tramo si no hay uno abierto (si lo hay, vale la primera). Una salida cierra el
+// ultimo tramo, pisando la salida anterior si no hubo otra entrada. Una salida sin entrada no cuenta.
 const addMark = <T extends Mark>(intervals: Interval<T>[], mark: T): Interval<T>[] => {
   const last = intervals[intervals.length - 1]
-  const isOpen = last !== undefined && last.checkOut === null
-  if (last && (isOpen || isExplicitOut(mark))) return [...intervals.slice(0, -1), { ...last, checkOut: mark }]
-  return [...intervals, { checkIn: mark, checkOut: isExplicitOut(mark) ? mark : null }]
+  if (isOut(mark)) return last ? [...intervals.slice(0, -1), { ...last, checkOut: mark }] : intervals
+  return last && last.checkOut === null ? intervals : [...intervals, { checkIn: mark, checkOut: null }]
 }
 
-// Tramos del dia
-export const pairMarks = <T extends Mark>(dayMarks: T[]): Interval<T>[] =>
-  dropRepeated(dayMarks).reduce<Interval<T>[]>(addMark, [])
+// Tramos del dia a partir de sus marcas en orden
+export const pairMarks = <T extends Mark>(dayMarks: T[]): Interval<T>[] => dayMarks.reduce<Interval<T>[]>(addMark, [])
 
 type OdooAttendanceValues = { check_in: string; check_out: string | false; out_mode?: "auto_check_out" }
 

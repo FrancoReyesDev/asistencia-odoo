@@ -10,9 +10,9 @@ Worker de Cloudflare que pasa los fichajes del reloj Anviz (CrossChex Cloud) a A
 
 Reglas de armado de los tramos (`src/attendance`):
 
-- Las marcas del dia se toman en orden: una marca comun abre un tramo y la siguiente lo cierra.
-- El boton OUT del reloj siempre es salida: cierra el tramo abierto; si no hay ninguno abierto corrige la salida anterior, y si es la primera marca del dia queda un tramo de 0 horas (salida sin entrada).
-- Los toques seguidos (cada uno a menos de 5 minutos del anterior) cuentan como una sola marca: la del boton OUT si alguien lo apreto, si no la primera.
+- Cada marca es entrada o salida segun el boton del reloj (sin apretar nada, el reloj manda entrada).
+- Un tramo va de la primera entrada a la ultima salida antes de la entrada siguiente: las entradas repetidas no cuentan y de varias salidas seguidas vale la ultima.
+- Una salida sin entrada antes no cuenta.
 - Si falta la ultima salida, el tramo queda abierto durante el dia y despues se cierra a la hora de fin del horario del empleado.
 - Si alguien corrige un dia a mano en Odoo, el Worker no lo vuelve a tocar.
 

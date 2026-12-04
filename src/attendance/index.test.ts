@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { attendancesForDay, dayRangeUtc, dropRepeated, localDate, pairMarks, scheduledEnd, toOdooDatetime } from "."
+import { attendancesForDay, dayRangeUtc, localDate, pairMarks, scheduledEnd, toOdooDatetime } from "."
 
 // Hora de Buenos Aires (UTC-3) a marca en UTC, como las manda CrossChex
 const markAt = (uuid: string, argentinaTime: string, checktype = 128) => ({
@@ -8,10 +8,8 @@ const markAt = (uuid: string, argentinaTime: string, checktype = 128) => ({
   checktype,
 })
 
-// Marca con el boton de salida apretado
+// Marca con el boton de salida
 const outAt = (uuid: string, argentinaTime: string) => markAt(uuid, argentinaTime, 129)
-
-const uuids = (marks: { uuid: string }[]) => marks.map((mark) => mark.uuid)
 
 describe("localDate", () => {
   it("usa la fecha de Buenos Aires, no la de UTC", () => {
@@ -21,82 +19,45 @@ describe("localDate", () => {
   })
 })
 
-describe("dropRepeated", () => {
-  it("descarta la marca a menos de 5 minutos de la anterior", () => {
-    expect(uuids(dropRepeated([markAt("entrada", "10:00"), markAt("doble", "10:01"), markAt("salida", "19:00")]))).toEqual([
-      "entrada",
-      "salida",
-    ])
-  })
-
-  it("descarta una rafaga de toques aunque en total pasen mas de 5 minutos", () => {
-    expect(uuids(dropRepeated([markAt("entrada", "10:00"), markAt("toque2", "10:04"), markAt("toque3", "10:08")]))).toEqual([
-      "entrada",
-    ])
-  })
-
-  it("conserva marcas separadas por 5 minutos o mas", () => {
-    expect(dropRepeated([markAt("entrada", "10:00"), markAt("salida", "10:05")])).toHaveLength(2)
-  })
-
-  it("si en la rafaga alguien apreto el boton de salida, cuenta esa marca", () => {
-    expect(uuids(dropRepeated([markAt("toque", "19:00"), outAt("salida", "19:02"), markAt("otro", "19:03")]))).toEqual([
-      "salida",
-    ])
-  })
-
-  it("dos salidas con boton seguidas son una sola", () => {
-    expect(uuids(dropRepeated([outAt("salida", "19:00"), outAt("doble", "19:01")]))).toEqual(["salida"])
-  })
-})
-
 describe("pairMarks", () => {
   const pairUuids = (marks: ReturnType<typeof markAt>[]) =>
     pairMarks(marks).map(({ checkIn, checkOut }) => [checkIn.uuid, checkOut?.uuid ?? null])
 
   it("arma entrada y salida con el almuerzo fichado", () => {
-    const marks = [markAt("in1", "10:00"), markAt("out1", "13:00"), markAt("in2", "14:00"), markAt("out2", "19:00")]
+    const marks = [markAt("in1", "10:00"), outAt("out1", "13:00"), markAt("in2", "14:00"), outAt("out2", "19:00")]
     expect(pairUuids(marks)).toEqual([
       ["in1", "out1"],
       ["in2", "out2"],
     ])
   })
 
-  it("un doble toque no da vuelta el dia", () => {
-    expect(pairUuids([markAt("in1", "10:00"), markAt("doble", "10:01"), markAt("out1", "19:00")])).toEqual([["in1", "out1"]])
+  it("de varias entradas seguidas vale la primera", () => {
+    expect(pairUuids([markAt("in1", "10:00"), markAt("doble", "10:01"), outAt("out1", "19:00")])).toEqual([["in1", "out1"]])
+  })
+
+  it("de varias salidas seguidas vale la ultima", () => {
+    expect(pairUuids([markAt("in1", "10:00"), outAt("recreo", "16:00"), outAt("out1", "19:00")])).toEqual([["in1", "out1"]])
+  })
+
+  it("una entrada despues de una salida abre otro tramo", () => {
+    const marks = [markAt("in1", "10:00"), outAt("out1", "13:00"), outAt("out2", "13:01"), markAt("in2", "14:00")]
+    expect(pairUuids(marks)).toEqual([
+      ["in1", "out2"],
+      ["in2", null],
+    ])
   })
 
   it("si falta la salida, el tramo queda abierto: no ficho", () => {
-    expect(pairUuids([markAt("in1", "10:00")])).toEqual([["in1", null]])
+    expect(pairUuids([markAt("in1", "10:00"), markAt("otra", "19:00")])).toEqual([["in1", null]])
+  })
+
+  it("una salida sin entrada antes no cuenta", () => {
+    expect(pairUuids([outAt("suelta", "09:00"), markAt("in1", "10:00"), outAt("out1", "19:00")])).toEqual([["in1", "out1"]])
+    expect(pairMarks([outAt("suelta", "19:00")])).toEqual([])
   })
 
   it("devuelve vacio sin marcas", () => {
     expect(pairMarks([])).toEqual([])
-  })
-
-  it("el boton de salida cierra el tramo abierto", () => {
-    expect(pairUuids([markAt("in1", "10:00"), outAt("out1", "19:00")])).toEqual([["in1", "out1"]])
-  })
-
-  it("una salida con boton sin tramo abierto corrige la salida anterior", () => {
-    const marks = [markAt("in1", "10:00"), markAt("toque", "18:50"), outAt("out1", "19:00")]
-    expect(pairUuids(marks)).toEqual([["in1", "out1"]])
-  })
-
-  it("un toque comun y enseguida el boton de salida es una sola salida", () => {
-    const marks = [markAt("in1", "10:00"), markAt("toque", "19:00"), outAt("out1", "19:02")]
-    expect(pairUuids(marks)).toEqual([["in1", "out1"]])
-  })
-
-  it("una salida con boton como primera marca del dia queda en 0 horas", () => {
-    expect(pairUuids([outAt("out1", "16:28"), outAt("doble", "16:29")])).toEqual([["out1", "out1"]])
-  })
-
-  it("despues de una salida sin entrada, la marca siguiente abre un tramo", () => {
-    expect(pairUuids([outAt("out1", "13:00"), markAt("in1", "14:00"), outAt("out2", "19:00")])).toEqual([
-      ["out1", "out1"],
-      ["in1", "out2"],
-    ])
   })
 })
 
@@ -138,7 +99,7 @@ describe("attendancesForDay", () => {
   const mondayEnd = scheduledEnd(schedule, "2026-09-21")
 
   it("convierte los tramos al formato de Odoo", () => {
-    expect(attendancesForDay([markAt("in1", "10:00"), markAt("out1", "19:00")], true, mondayEnd)).toEqual([
+    expect(attendancesForDay([markAt("in1", "10:00"), outAt("out1", "19:00")], true, mondayEnd)).toEqual([
       { check_in: "2026-09-21 13:00:00", check_out: "2026-09-21 22:00:00" },
     ])
   })
@@ -152,12 +113,6 @@ describe("attendancesForDay", () => {
   it("sin horario ese dia, o si la marca es despues del cierre, cierra en 0 horas", () => {
     expect(attendancesForDay([markAt("in1", "10:00")], true, null)[0].check_out).toBe("2026-09-21 13:00:00")
     expect(attendancesForDay([markAt("in1", "19:30")], true, mondayEnd)[0].check_out).toBe("2026-09-21 22:30:00")
-  })
-
-  it("una salida con boton sin entrada queda cerrada en 0 horas, tambien hoy", () => {
-    expect(attendancesForDay([outAt("out1", "16:28")], false, mondayEnd)).toEqual([
-      { check_in: "2026-09-21 19:28:00", check_out: "2026-09-21 19:28:00" },
-    ])
   })
 
   it("hoy, sin salida todavia, el tramo queda abierto", () => {
