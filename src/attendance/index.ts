@@ -1,17 +1,20 @@
-// Una marca es cada vez que alguien pone la cara en el reloj. Cada dia arranca
-// de cero: en las marcas del dia, en orden, la posicion par es entrada y la impar salida.
+// Una marca es cada vez que alguien pone la cara en el reloj. Cada dia arranca de cero:
+// las marcas del dia, en orden, abren y cierran tramos; el boton de salida del reloj siempre cierra.
 
 type Mark = {
   uuid: string
   checktime: string // ISO en UTC, tal como lo manda CrossChex
+  checktype: number
 }
 
-type MarkKind = "entrada" | "salida"
-
+// Si falta la ultima salida, checkOut queda en null: no ficho
 type Interval<T extends Mark> = { checkIn: T; checkOut: T | null }
 
-// Si alguien vuelve a poner la cara porque no sabe si marco, esa marca no cuenta
+// Si alguien vuelve a poner la cara porque no sabe si marco, esos toques son una sola fichada
 const REPEAT_WINDOW_MS = 5 * 60_000
+
+// El reloj manda 1 o 129 si se apreto el boton de salida; sin apretar nada manda 0 o 128
+const OUT_TYPES = [1, 129]
 
 const localDateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Argentina/Buenos_Aires",
@@ -32,22 +35,32 @@ const localTimeFormat = new Intl.DateTimeFormat("es-AR", {
 // Para los logs: "13:47"
 export const localTime = (checktime: string): string => localTimeFormat.format(new Date(checktime))
 
-export const markKind = (position: number): MarkKind => (position % 2 === 0 ? "entrada" : "salida")
+export const isExplicitOut = (mark: Mark): boolean => OUT_TYPES.includes(mark.checktype)
 
-// Recibe las marcas del dia en orden y descarta las que llegan a menos de 5 minutos de la anterior
+// Recibe las marcas del dia en orden y junta en una rafaga las que llegan a menos de 5 minutos de la anterior
+export const groupBursts = <T extends Mark>(dayMarks: T[]): T[][] =>
+  dayMarks.reduce<T[][]>((bursts, mark, index) => {
+    const repeated =
+      index > 0 && Date.parse(mark.checktime) - Date.parse(dayMarks[index - 1].checktime) < REPEAT_WINDOW_MS
+    return repeated ? [...bursts.slice(0, -1), [...bursts[bursts.length - 1], mark]] : [...bursts, [mark]]
+  }, [])
+
+// De cada rafaga cuenta una sola marca: la del boton de salida si alguien lo apreto, si no la primera
 export const dropRepeated = <T extends Mark>(dayMarks: T[]): T[] =>
-  dayMarks.filter(
-    (mark, index) =>
-      index === 0 || Date.parse(mark.checktime) - Date.parse(dayMarks[index - 1].checktime) >= REPEAT_WINDOW_MS,
-  )
+  groupBursts(dayMarks).map((burst) => burst.find(isExplicitOut) ?? burst[0])
 
-// Tramos del dia; si falta la ultima salida queda en null: no ficho
-export const pairMarks = <T extends Mark>(dayMarks: T[]): Interval<T>[] => {
-  const counted = dropRepeated(dayMarks)
-  return counted
-    .filter((_, position) => markKind(position) === "entrada")
-    .map((checkIn, pairIndex) => ({ checkIn, checkOut: counted[pairIndex * 2 + 1] ?? null }))
+// Sin tramo abierto, una marca comun abre uno. La que sigue lo cierra. Una salida con boton cierra
+// siempre: si no hay tramo abierto corrige la salida anterior, y si es la primera del dia queda en 0 horas.
+const addMark = <T extends Mark>(intervals: Interval<T>[], mark: T): Interval<T>[] => {
+  const last = intervals[intervals.length - 1]
+  const isOpen = last !== undefined && last.checkOut === null
+  if (last && (isOpen || isExplicitOut(mark))) return [...intervals.slice(0, -1), { ...last, checkOut: mark }]
+  return [...intervals, { checkIn: mark, checkOut: isExplicitOut(mark) ? mark : null }]
 }
+
+// Tramos del dia
+export const pairMarks = <T extends Mark>(dayMarks: T[]): Interval<T>[] =>
+  dropRepeated(dayMarks).reduce<Interval<T>[]>(addMark, [])
 
 type OdooAttendanceValues = { check_in: string; check_out: string | false; out_mode?: "auto_check_out" }
 
@@ -93,4 +106,4 @@ export const attendancesForDay = (
     return { check_in: checkInTime, check_out: closeForgotten(checkInTime, scheduleEnd), out_mode: "auto_check_out" }
   })
 
-export type { Mark, MarkKind, Interval, OdooAttendanceValues, ScheduleLine }
+export type { Mark, Interval, OdooAttendanceValues, ScheduleLine }

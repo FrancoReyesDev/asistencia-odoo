@@ -6,6 +6,7 @@ type MarkSource = "webhook" | "api"
 type StoredMark = {
   uuid: string
   checktime: string
+  checktype: number
 }
 
 type PendingDay = { workno: string; local_date: string }
@@ -54,7 +55,7 @@ export const hasNewerMarks = async (db: D1Database, rowId: number): Promise<bool
 // Las marcas de un empleado en un dia, en orden
 export const getDayMarks = async (db: D1Database, workno: string, date: string): Promise<StoredMark[]> => {
   const { results } = await db
-    .prepare("SELECT uuid, checktime FROM marks WHERE workno = ? AND local_date = ? ORDER BY checktime")
+    .prepare("SELECT uuid, checktime, checktype FROM marks WHERE workno = ? AND local_date = ? ORDER BY checktime")
     .bind(workno, date)
     .all<StoredMark>()
   return results
